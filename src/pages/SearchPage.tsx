@@ -25,7 +25,7 @@ export function SearchPage() {
   return (
     <div>
       {/* Same elements in both states, so the input keeps focus as the layout moves up. */}
-      <div className={`relative mx-auto max-w-xl ${searching ? '' : 'flex min-h-[calc(100vh-12rem)] flex-col justify-center text-center'}`}>
+      <div className={`relative mx-auto max-w-xl ${searching ? '' : 'flex min-h-[calc(100svh-13rem)] flex-col justify-center text-center sm:min-h-[calc(100svh-12rem)]'}`}>
         {!searching && (
           <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 h-72 w-72 animate-glow rounded-full bg-accent/10 blur-3xl" />
         )}

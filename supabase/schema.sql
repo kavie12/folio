@@ -150,3 +150,42 @@ drop trigger if exists continue_requires_history on public.continue_watching;
 create trigger continue_requires_history
   before insert or update on public.continue_watching
   for each row execute function public.require_tracked_show();
+
+-- ───────── Watchlist ─────────
+create table if not exists public.watchlist (
+  id            uuid primary key default gen_random_uuid(),
+  user_id       uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  media_id      integer not null,                         -- TMDB id
+  media_type    text not null check (media_type in ('movie', 'tv')),
+  title         text not null,                            -- snapshot, like watch_history
+  poster_path   text,
+  release_year  integer,
+  added_at      timestamptz not null default now(),
+  unique (user_id, media_id, media_type)
+);
+
+create index if not exists watchlist_user_recent_idx
+  on public.watchlist (user_id, added_at desc);
+
+alter table public.watchlist enable row level security;
+
+drop policy if exists "Read own watchlist"   on public.watchlist;
+drop policy if exists "Insert own watchlist" on public.watchlist;
+drop policy if exists "Delete own watchlist" on public.watchlist;
+create policy "Read own watchlist"   on public.watchlist for select using (auth.uid() = user_id);
+create policy "Insert own watchlist" on public.watchlist for insert with check (auth.uid() = user_id);
+create policy "Delete own watchlist" on public.watchlist for delete using (auth.uid() = user_id);
+
+-- Watching a title takes it off the watchlist, whichever app marks it as watched.
+create or replace function public.remove_from_watchlist_when_watched()
+returns trigger language plpgsql as $$
+begin
+  delete from public.watchlist
+  where user_id = new.user_id and media_id = new.media_id and media_type = new.media_type;
+  return null;
+end; $$;
+
+drop trigger if exists watch_history_clear_watchlist on public.watch_history;
+create trigger watch_history_clear_watchlist
+  after insert on public.watch_history
+  for each row execute function public.remove_from_watchlist_when_watched();

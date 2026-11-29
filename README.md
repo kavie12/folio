@@ -8,6 +8,7 @@ A minimal, distraction-free log of the movies and TV shows you have watched.
 - Search movies and TV shows (TMDB) and mark them as watched
 - History with type filter, title search, pagination and removal with confirmation
 - Track the latest watched season and episode of TV shows
+- **Watchlist**: save movies and shows for later with the bookmark on a search result. Marking a title as watched takes it off the list.
 - **Continue**: the next episode of each show you follow, with a link to it (filled in by the Folio Tracker browser extension)
 - CSV export of your full history
 - Dark (default) and light themes
@@ -87,6 +88,10 @@ Never commit `.env` or `.dev.vars`; both are git-ignored.
 
 ## Notes
 
+- **Watchlist** is stored in `watchlist` (one row per saved title). A trigger takes a title off it when it is marked as watched, from the web app or the extension. The bookmark appears on search results that are not watched yet.
+- **Navigation**: links in the header on tablets and desktops, and a tab bar at the bottom of the screen on phones.
+- **Watchlist** is stored in `watchlist` (one row per saved title). The bookmark on a search result adds or removes it; marking a title as watched, from either app, takes it off the list through a database trigger.
+- **Navigation**: header links on tablets and desktops, and a tab bar at the bottom of the screen on phones.
 - **Continue** is stored in `continue_watching` (one row per show: season, episode, the page URL and a `manual` flag). The Folio Tracker extension writes it, including the next episode after you finish one; the web app lists it and lets you remove entries. Automatic entries are only allowed for shows tracked in History (a season recorded), and the database refuses anything else; entries the user adds by hand (`manual`) are exempt. Triggers drop an entry once your progress reaches it or finishes its season, and drop automatic ones when you clear the progress or remove the show from History.
 - **Season progress**: a progress with a season and no episode means that season is finished (the extension stores a season's last episode that way). Leaving the episode empty in the progress dialog therefore marks the whole season as watched for Continue.
 - **Anime** has no separate category. It appears under Movies or TV shows by TMDB type.

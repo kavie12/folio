@@ -26,7 +26,7 @@ export function CardMenu({ label, items }: { label: string; items: MenuItem[] })
         aria-expanded={open}
         aria-label={label}
         onClick={() => setOpen((o) => !o)}
-        className="grid h-8 w-8 place-items-center rounded-full bg-black/55 text-white shadow-md backdrop-blur-sm hover:bg-black/75 aria-expanded:bg-black/80"
+        className="grid h-9 w-9 place-items-center rounded-full sm:h-8 sm:w-8 bg-black/55 text-white shadow-md backdrop-blur-sm hover:bg-black/75 aria-expanded:bg-black/80"
       >
         <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" fill="currentColor">
           <circle cx="9" cy="3.5" r="1.6" />
