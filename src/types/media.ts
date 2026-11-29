@@ -29,6 +29,11 @@ export interface ContinueEntry extends MediaItem {
   updatedAt: string; // ISO timestamp
 }
 
+/** A title saved to watch later. */
+export interface WatchlistEntry extends MediaItem {
+  addedAt: string; // ISO timestamp
+}
+
 export const mediaKey = (m: Pick<MediaItem, 'id' | 'mediaType'>) => `${m.mediaType}:${m.id}`;
 
 export const kindLabel = (m: Pick<MediaItem, 'mediaType'>) => (m.mediaType === 'movie' ? 'Movie' : 'TV show');

@@ -3,6 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import {
   addWatched, fetchHistoryPage, fetchWatchedKeys, removeWatched, updateProgress, type HistoryPage,
 } from '../api/history';
+import type { WatchlistPage } from '../api/watchlist';
 import { useToast } from '../components/Toast';
 import { useAuth } from '../context/AuthContext';
 import { mediaKey, type HistoryFilter, type MediaItem, type TvProgress } from '../types/media';
@@ -42,6 +43,8 @@ export function useToggleWatched() {
   const toast = useToast();
   const watchedKey = ['watched', user?.id];
   const historyKey = ['history', user?.id];
+  const watchlistKey = ['watchlist', user?.id];
+  const watchlistKeysKey = ['watchlist-keys', user?.id];
 
   return useMutation({
     mutationFn: async ({ item, watched }: { item: MediaItem; watched: boolean }) => {
@@ -49,9 +52,16 @@ export function useToggleWatched() {
       return watched ? removeWatched(item) : addWatched(user.id, item);
     },
     onMutate: async ({ item, watched }) => {
-      await Promise.all([qc.cancelQueries({ queryKey: watchedKey }), qc.cancelQueries({ queryKey: historyKey })]);
+      await Promise.all([
+        qc.cancelQueries({ queryKey: watchedKey }),
+        qc.cancelQueries({ queryKey: historyKey }),
+        qc.cancelQueries({ queryKey: watchlistKey }),
+        qc.cancelQueries({ queryKey: watchlistKeysKey }),
+      ]);
       const watchedSnapshot = qc.getQueriesData<string[]>({ queryKey: watchedKey });
       const historySnapshot = qc.getQueriesData<HistoryPage>({ queryKey: historyKey });
+      const watchlistSnapshot = qc.getQueriesData<WatchlistPage>({ queryKey: watchlistKey });
+      const watchlistKeysSnapshot = qc.getQueriesData<string[]>({ queryKey: watchlistKeysKey });
       const key = mediaKey(item);
 
       qc.setQueriesData<string[]>({ queryKey: watchedKey }, (old = []) =>
@@ -63,17 +73,31 @@ export function useToggleWatched() {
           old && { entries: old.entries.filter((e) => mediaKey(e) !== key), total: Math.max(0, old.total - 1) },
         );
       }
-      return { watchedSnapshot, historySnapshot };
+      if (!watched) {
+        // Watching a title takes it off the watchlist (a database trigger does it; the screen follows at once).
+        qc.setQueriesData<string[]>({ queryKey: watchlistKeysKey }, (old) => old?.filter((k) => k !== key));
+        qc.setQueriesData<WatchlistPage>({ queryKey: watchlistKey }, (old) =>
+          old && {
+            entries: old.entries.filter((e) => mediaKey(e) !== key),
+            total: Math.max(0, old.total - (old.entries.some((e) => mediaKey(e) === key) ? 1 : 0)),
+          },
+        );
+      }
+      return { watchedSnapshot, historySnapshot, watchlistSnapshot, watchlistKeysSnapshot };
     },
     onSuccess: (_data, { watched }) => toast.show(watched ? 'Removed from history' : 'Added to history'),
     onError: (_err, _vars, ctx) => {
       ctx?.watchedSnapshot.forEach(([k, data]) => qc.setQueryData(k, data));
       ctx?.historySnapshot.forEach(([k, data]) => qc.setQueryData(k, data));
+      ctx?.watchlistSnapshot.forEach(([k, data]) => qc.setQueryData(k, data));
+      ctx?.watchlistKeysSnapshot.forEach(([k, data]) => qc.setQueryData(k, data));
       toast.show('Couldn’t save that change. Try again.', 'error');
     },
     onSettled: () => {
       qc.invalidateQueries({ queryKey: watchedKey });
       qc.invalidateQueries({ queryKey: historyKey });
+      qc.invalidateQueries({ queryKey: watchlistKey });
+      qc.invalidateQueries({ queryKey: watchlistKeysKey });
       qc.invalidateQueries({ queryKey: ['continue', user?.id] }); // a trigger may have removed a row
     },
   });
