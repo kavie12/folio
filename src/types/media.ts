@@ -20,14 +20,28 @@ export interface WatchEntry extends MediaItem {
   progress: TvProgress | null; // TV shows only
 }
 
-/** The next episode to watch for a show, with the link to open it. */
+/** The next episode of a TV show, or a movie to resume, with the link to open it. */
 export interface ContinueEntry extends MediaItem {
-  mediaType: 'tv';
-  season: number;
-  episode: number;
+  season: number | null; // TV only
+  episode: number | null; // TV only
   url: string;
   updatedAt: string; // ISO timestamp
 }
+
+/** The next episode of a tracked show that is not already in Continue. */
+export interface TvSuggestion extends MediaItem {
+  mediaType: 'tv';
+  season: number;
+  episode: number;
+}
+
+/** A movie from the TMDB collection of a tracked (watched) movie. */
+export interface MovieSuggestion extends MediaItem {
+  mediaType: 'movie';
+  collectionName: string;
+}
+
+export type Suggestion = TvSuggestion | MovieSuggestion;
 
 /** A title saved to watch later. */
 export interface WatchlistEntry extends MediaItem {

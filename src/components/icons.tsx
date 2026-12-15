@@ -51,3 +51,11 @@ export function ClockIcon({ size = 20, className }: IconProps) {
     </svg>
   );
 }
+
+export function ChevronDownIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg {...svg(size, className)}>
+      <path d="M6 9l6 6 6-6" />
+    </svg>
+  );
+}
