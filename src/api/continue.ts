@@ -1,21 +1,20 @@
 import { supabase } from '../lib/supabase';
-import type { ContinueEntry, MediaItem, MediaType } from '../types/media';
+import type { ContinueEntry } from '../types/media';
 
 interface Row {
   media_id: number;
-  media_type: MediaType;
   title: string;
   poster_path: string | null;
   release_year: number | null;
-  season: number | null;
-  episode: number | null;
+  season: number;
+  episode: number;
   url: string;
   updated_at: string;
 }
 
-const COLUMNS = 'media_id, media_type, title, poster_path, release_year, season, episode, url, updated_at';
+const COLUMNS = 'media_id, title, poster_path, release_year, season, episode, url, updated_at';
 
-/** One row per title, most recently saved first. The table is small (one row per title being followed). */
+/** One row per show, most recently saved first. The table is small (one row per show being followed). */
 export async function fetchContinue(): Promise<ContinueEntry[]> {
   const { data, error } = await supabase
     .from('continue_watching')
@@ -26,7 +25,7 @@ export async function fetchContinue(): Promise<ContinueEntry[]> {
 
   return (data as Row[]).map((r) => ({
     id: r.media_id,
-    mediaType: r.media_type,
+    mediaType: 'tv',
     title: r.title,
     posterPath: r.poster_path,
     releaseYear: r.release_year,
@@ -38,11 +37,7 @@ export async function fetchContinue(): Promise<ContinueEntry[]> {
 }
 
 /** Row Level Security scopes this delete to the signed-in user. */
-export async function removeContinue(item: Pick<MediaItem, 'id' | 'mediaType'>): Promise<void> {
-  const { error } = await supabase
-    .from('continue_watching')
-    .delete()
-    .eq('media_id', item.id)
-    .eq('media_type', item.mediaType);
+export async function removeContinue(mediaId: number): Promise<void> {
+  const { error } = await supabase.from('continue_watching').delete().eq('media_id', mediaId);
   if (error) throw new Error(error.message);
 }
