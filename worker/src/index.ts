@@ -1,7 +1,7 @@
 /**
  * Folio TMDB proxy.
- * Holds the TMDB read-access token server-side, exposes only the two
- * endpoint the app needs (search), validates input, and caches upstream responses.
+ * Holds the TMDB read-access token server-side, exposes only the endpoints the app
+ * needs (search, details, collection), validates input, and caches upstream responses.
  */
 export interface Env {
   TMDB_TOKEN: string; // TMDB "API Read Access Token" (v4 bearer)
@@ -84,6 +84,10 @@ export default {
         // /details/tv/1622 -> TMDB /tv/1622 (title, poster, dates)
         const [, , type, id] = url.pathname.split('/');
         upstream = await fromTmdb(env, ctx, `/${type}/${id}`, { language: 'en-US' }, CACHE_TTL.details);
+      } else if (/^\/collection\/\d{1,9}$/.test(url.pathname)) {
+        // /collection/2344 -> TMDB /collection/2344 (the movies in it)
+        const [, , id] = url.pathname.split('/');
+        upstream = await fromTmdb(env, ctx, `/collection/${id}`, { language: 'en-US' }, CACHE_TTL.details);
       } else {
         return json({ error: 'Not found' }, 404, cors);
       }

@@ -101,7 +101,7 @@ export async function removeWatched(item: MediaItem): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
-/** Every entry, newest first, fetched in chunks. Used for CSV export. */
+/** Every entry, newest first, fetched in chunks. Used for CSV export and suggestions. */
 export async function fetchAllHistory(): Promise<WatchEntry[]> {
   const CHUNK = 1000;
   const all: WatchEntry[] = [];
@@ -112,7 +112,7 @@ export async function fetchAllHistory(): Promise<WatchEntry[]> {
       .order('watched_at', { ascending: false })
       .order('id', { ascending: false })
       .range(from, from + CHUNK - 1);
-    if (error) throw new Error('Couldn’t export your history. Try again.');
+    if (error) throw new Error('Couldn’t load your history. Try again.');
     all.push(...(data as Row[]).map(fromRow));
     if (data.length < CHUNK) return all;
   }

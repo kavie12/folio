@@ -99,6 +99,7 @@ export function useToggleWatched() {
       qc.invalidateQueries({ queryKey: watchlistKey });
       qc.invalidateQueries({ queryKey: watchlistKeysKey });
       qc.invalidateQueries({ queryKey: ['continue', user?.id] }); // a trigger may have removed a row
+      qc.invalidateQueries({ queryKey: ['suggestions', user?.id] }); // worked out from the history
     },
   });
 }
@@ -128,6 +129,7 @@ export function useUpdateProgress() {
     onSettled: () => {
       qc.invalidateQueries({ queryKey: historyKey });
       qc.invalidateQueries({ queryKey: ['continue', user?.id] }); // progress past the saved episode clears it
+      qc.invalidateQueries({ queryKey: ['suggestions', user?.id] }); // progress decides the next episode
     },
   });
 }

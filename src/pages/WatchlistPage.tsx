@@ -7,13 +7,7 @@ import { SegmentedControl } from '../components/SegmentedControl';
 import { EmptyState, ErrorState, GridSkeleton } from '../components/States';
 import { WatchlistCard } from '../components/WatchlistCard';
 import { useWatchlistPage } from '../hooks/useWatchlist';
-import type { HistoryFilter } from '../types/media';
-
-const FILTERS: { id: HistoryFilter; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'movie', label: 'Movies' },
-  { id: 'tv', label: 'TV shows' },
-];
+import { MEDIA_FILTERS, type HistoryFilter } from '../types/media';
 
 export function WatchlistPage() {
   const [filter, setFilter] = useState<HistoryFilter>('all');
@@ -44,7 +38,7 @@ export function WatchlistPage() {
               : 'Movies and shows you want to watch.'}
           </p>
         </div>
-        <SegmentedControl label="Filter watchlist" options={FILTERS} value={filter} onChange={changeFilter} />
+        <SegmentedControl label="Filter watchlist" options={MEDIA_FILTERS} value={filter} onChange={changeFilter} />
       </div>
 
       <div className="mt-8">
