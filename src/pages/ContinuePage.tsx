@@ -3,6 +3,7 @@ import { ContinueCard } from '../components/ContinueCard';
 import { GRID_CLASS } from '../components/grid';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { EmptyState, ErrorState, GridSkeleton } from '../components/States';
+import { SuggestionsSection } from '../components/SuggestionsSection';
 import { useContinue } from '../hooks/useContinue';
 import { MEDIA_FILTERS, mediaKey, type HistoryFilter } from '../types/media';
 
@@ -44,6 +45,8 @@ export function ContinuePage() {
           </ul>
         )}
       </div>
+
+      <SuggestionsSection />
     </div>
   );
 }

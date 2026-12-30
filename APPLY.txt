@@ -1,4 +1,0 @@
-1. Run supabase/migrations/009_continue_movies.sql once in the Supabase SQL editor.
-   It lets Continue hold movies as well as shows. Existing entries are kept, and it is safe to run again.
-2. Right after it, update the Folio Tracker extension. Older versions can no longer save to Continue once step 1 has run.
-3. Deploy the Worker (Suggestions uses its /collection route), then the web app. The web app needs step 1.

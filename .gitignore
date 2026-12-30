@@ -4,3 +4,5 @@ dist
 .env.local
 .dev.vars
 .wrangler
+supabase/.temp
+supabase/.branches

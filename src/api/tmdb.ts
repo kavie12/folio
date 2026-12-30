@@ -66,43 +66,86 @@ export async function searchMedia(query: string, page: number): Promise<MediaPag
   };
 }
 
+/** The Worker looks up this many ids per request. */
+const BATCH_SIZE = 20;
+/** Batches running at once: enough to be quick, without tripping TMDB's rate limit. */
+const BATCH_CONCURRENCY = 3;
+
+/**
+ * Looks up many titles through the Worker, by id. Ids that can't be looked up are missing from the result;
+ * it only fails when no batch arrives at all.
+ */
+async function batch<T>(kind: 'movie' | 'tv' | 'collection', ids: number[]): Promise<Map<number, T>> {
+  const sorted = [...new Set(ids)].sort((a, b) => a - b); // a stable order, so repeat visits hit the cache
+  const chunks: number[][] = [];
+  for (let i = 0; i < sorted.length; i += BATCH_SIZE) chunks.push(sorted.slice(i, i + BATCH_SIZE));
+
+  const found = new Map<number, T>();
+  let failures = 0;
+  let firstError: unknown;
+  let next = 0;
+  const run = async () => {
+    while (next < chunks.length) {
+      const chunk = chunks[next++];
+      try {
+        const data = await request<Record<string, T | null>>(`/batch/${kind}`, { ids: chunk.join(',') });
+        for (const [id, value] of Object.entries(data)) if (value) found.set(Number(id), value);
+      } catch (err) {
+        failures++;
+        firstError ??= err;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: BATCH_CONCURRENCY }, run));
+  if (failures > 0 && failures === chunks.length) throw firstError;
+  return found;
+}
+
 export interface ShowEpisodes {
   episodeCounts: Record<number, number>; // season -> number of episodes, specials left out
   lastAired: Episode | null;
 }
 
-export async function fetchShowEpisodes(tvId: number): Promise<ShowEpisodes> {
-  const data = await request<{
-    seasons?: { season_number: number; episode_count: number }[];
-    last_episode_to_air?: { season_number: number; episode_number: number } | null;
-  }>(`/details/tv/${tvId}`);
-  const last = data.last_episode_to_air;
-  return {
-    episodeCounts: Object.fromEntries(
-      (data.seasons ?? [])
-        .filter((s) => s.season_number >= 1 && s.episode_count > 0)
-        .map((s) => [s.season_number, s.episode_count]),
-    ),
-    lastAired: last ? { season: last.season_number, episode: last.episode_number } : null,
-  };
+export async function fetchShowEpisodes(tvIds: number[]): Promise<Map<number, ShowEpisodes>> {
+  const shows = await batch<{ seasons: { season: number; episodes: number }[]; lastAired: Episode | null }>('tv', tvIds);
+  return new Map(
+    [...shows].map(([id, { seasons, lastAired }]) => [
+      id,
+      {
+        episodeCounts: Object.fromEntries(
+          seasons.filter((s) => s.season >= 1 && s.episodes > 0).map((s) => [s.season, s.episodes]),
+        ),
+        lastAired,
+      },
+    ]),
+  );
 }
 
-/** The TMDB collection a movie belongs to, if any. */
-export async function fetchCollectionId(movieId: number): Promise<number | null> {
-  const data = await request<{ belongs_to_collection?: { id: number } | null }>(`/details/movie/${movieId}`);
-  return data.belongs_to_collection?.id ?? null;
+/** The TMDB collection each movie belongs to. Movies without one are left out. */
+export async function fetchCollectionIds(movieIds: number[]): Promise<Map<number, number>> {
+  const movies = await batch<{ collectionId: number | null }>('movie', movieIds);
+  return new Map([...movies].flatMap(([id, { collectionId }]) => (collectionId === null ? [] : [[id, collectionId]])));
 }
 
-/** A collection's released movies, oldest first. */
-export async function fetchCollection(id: number): Promise<{ name: string; movies: MediaItem[] }> {
-  const data = await request<{ name: string; parts?: TmdbResult[] }>(`/collection/${id}`);
+export interface Collection {
+  name: string;
+  movies: MediaItem[]; // released ones, oldest first
+}
+
+export async function fetchCollections(ids: number[]): Promise<Map<number, Collection>> {
+  const collections = await batch<{ name: string; parts: TmdbResult[] }>('collection', ids);
   const today = new Date().toISOString().slice(0, 10);
-  return {
-    name: data.name,
-    movies: (data.parts ?? [])
-      .filter((p) => p.release_date && p.release_date <= today) // announced movies can't be watched yet
-      .sort((a, b) => a.release_date!.localeCompare(b.release_date!))
-      .map((p) => toMediaItem({ ...p, media_type: 'movie' }))
-      .filter((m): m is MediaItem => m !== null),
-  };
+  return new Map(
+    [...collections].map(([id, { name, parts }]) => [
+      id,
+      {
+        name,
+        movies: parts
+          .filter((p) => p.release_date && p.release_date <= today) // announced movies can't be watched yet
+          .sort((a, b) => a.release_date!.localeCompare(b.release_date!))
+          .map((p) => toMediaItem({ ...p, media_type: 'movie' }))
+          .filter((m): m is MediaItem => m !== null),
+      },
+    ]),
+  );
 }

@@ -1,5 +1,6 @@
--- Folio: run in Supabase Dashboard > SQL Editor (safe to re-run).
--- Upgrading an existing project? Apply supabase/migrations/*.sql in order instead.
+-- Folio's whole schema at the point migrations became automatic. It replaces the numbered files that were run by
+-- hand, and every statement is safe to re-run, so it applies to a new database and to an existing one alike.
+-- Do not edit it: changes go in a new file (npx supabase migration new <name>).
 
 -- ───────── Watch history ─────────
 create table if not exists public.watch_history (

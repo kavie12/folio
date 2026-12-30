@@ -68,7 +68,7 @@ export function SuggestionsSection() {
   const [open, setOpen] = useState(false);
 
   return (
-    <section className="border-t border-line pt-4">
+    <section className="mt-14 border-t border-line pt-4">
       <h2>
         <button
           type="button"
