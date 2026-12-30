@@ -37,4 +37,4 @@ npx supabase@3 db start && npx supabase@3 test db   # database tests, needs Dock
 
 ## Git
 
-Work on `dev` and open a pull request to `main`. Merging deploys everything: the database and the Worker through GitHub Actions, the web app through Cloudflare Workers Builds.
+Work on `dev` and open a pull request to `main`. Merging deploys the database, the Worker and then the web app (`.github/workflows/deploy.yml`).

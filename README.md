@@ -96,13 +96,15 @@ The web app, the Worker and the installed extension do not update at the same mo
 
 ## Deployment
 
-Everything deploys when `main` changes. Work on `dev` and open a pull request; CI checks the code, the build and the migrations.
+GitHub Actions deploys everything when `main` changes (`deploy.yml`): the database and the Worker first, then the web app if both succeeded. Work on `dev` and open a pull request; CI checks the code, the build and the migrations.
 
-| Part | Deployed by | Needs |
-| --- | --- | --- |
-| Database | GitHub Actions, `deploy.yml` | Repository secret `SUPABASE_DB_URL` |
-| Worker | GitHub Actions, `deploy.yml` | Repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` |
-| Web app | Cloudflare Workers Builds, configured by `wrangler.jsonc` | The `VITE_*` variables as build variables in Cloudflare |
+Under **Settings > Secrets and variables > Actions** in the GitHub repository:
+
+| Part | Needs |
+| --- | --- |
+| Database | Secret `SUPABASE_DB_URL` |
+| Worker | Secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` |
+| Web app | The same two secrets, and the three `VITE_*` values as *variables* (`VITE_TMDB_PROXY_URL` is the deployed Worker) |
 
 - **`SUPABASE_DB_URL`** is the *Session pooler* connection string from **Connect** in the Supabase dashboard, with the database password in it (percent-encoded if it has special characters). The direct connection does not work from GitHub, which has no IPv6.
 - **`TMDB_TOKEN`** is stored in Cloudflare once: `cd worker && npx wrangler secret put TMDB_TOKEN`.
