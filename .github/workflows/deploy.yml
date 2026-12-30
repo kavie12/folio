@@ -1,11 +1,10 @@
 name: Deploy
 
-# Applies new database migrations and deploys the TMDB proxy when they change on main.
-# The web app is deployed by Cloudflare Workers Builds (see wrangler.jsonc). Setup: README, "Deployment".
+# Deploys everything when main changes: database migrations, the TMDB proxy, then the web app that needs both.
+# A part that has not changed is simply deployed again. Setup: README, "Deployment".
 on:
   push:
     branches: [main]
-    paths: ['supabase/**', 'worker/**', 'package-lock.json', '.github/workflows/deploy.yml']
   workflow_dispatch:
 
 permissions:
@@ -47,3 +46,23 @@ jobs:
       - run: npm ci
       # The TMDB_TOKEN secret lives in Cloudflare (set once with `wrangler secret put`), not here.
       - run: npm run deploy -w worker
+
+  web:
+    needs: [migrate, worker]
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # Variables, not secrets: they end up in the public bundle. The build fails if one is missing.
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+      VITE_TMDB_PROXY_URL: ${{ vars.VITE_TMDB_PROXY_URL }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx wrangler deploy
