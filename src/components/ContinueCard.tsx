@@ -2,18 +2,17 @@ import { useState } from 'react';
 import { useRemoveContinue } from '../hooks/useContinue';
 import { safeHttpUrl } from '../lib/url';
 import { timeAgo } from '../lib/time';
-import { kindLabel, type ContinueEntry } from '../types/media';
+import { kindLabel, progressLabel, type ContinueEntry } from '../types/media';
 import { CardMenu } from './CardMenu';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Poster } from './Poster';
 
-/** Card on the Continue page: the next episode (or the movie itself), and a link straight to it. */
+/** Card on the Continue page: the next episode or a started movie, and a link straight to it. */
 export function ContinueCard({ entry, index = 0 }: { entry: ContinueEntry; index?: number }) {
   const remove = useRemoveContinue();
   const [confirming, setConfirming] = useState(false);
   const href = safeHttpUrl(entry.url); // never render an unsafe scheme as a link
   const host = href ? new URL(href).hostname : null;
-  const isTv = entry.mediaType === 'tv';
 
   return (
     <li
@@ -21,9 +20,9 @@ export function ContinueCard({ entry, index = 0 }: { entry: ContinueEntry; index
       style={{ animationDelay: `${Math.min(index, 14) * 40}ms` }}
     >
       <Poster item={entry}>
-        {isTv && entry.season !== null && entry.episode !== null && (
+        {entry.mediaType === 'tv' && (
           <span className="absolute left-2 top-2 animate-pop rounded-full bg-accent px-2.5 py-1 text-xs font-semibold text-on-accent shadow-md">
-            S{entry.season}E{entry.episode}
+            {progressLabel(entry)}
           </span>
         )}
         <div className="absolute right-2 top-2">
@@ -37,7 +36,7 @@ export function ContinueCard({ entry, index = 0 }: { entry: ContinueEntry; index
       <div className="min-h-[3.25rem]">
         <h3 className="line-clamp-2 text-sm font-semibold leading-snug">{entry.title}</h3>
         <p className="mt-0.5 text-xs text-mute">
-          {isTv && entry.season !== null && entry.episode !== null
+          {entry.mediaType === 'tv'
             ? `Season ${entry.season}, episode ${entry.episode}`
             : `${entry.releaseYear ?? 'Year unknown'}, ${kindLabel(entry)}`}
         </p>
@@ -62,9 +61,9 @@ export function ContinueCard({ entry, index = 0 }: { entry: ContinueEntry; index
       {confirming && (
         <ConfirmDialog
           title={`Remove “${entry.title}” from Continue?`}
-          body={isTv
-            ? 'It will be removed from your Continue list. It is saved again if you open its next episode with the Folio Tracker extension.'
-            : 'It will be removed from your Continue list. It is saved again if you open it with the Folio Tracker extension.'}
+          body={`It will be removed from your Continue list. It is saved again if you ${
+            entry.mediaType === 'tv' ? 'open its next episode' : 'watch more than 20% of it'
+          } with the Folio Tracker extension.`}
           confirmLabel="Remove"
           onCancel={() => setConfirming(false)}
           onConfirm={() => {

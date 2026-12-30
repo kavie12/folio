@@ -1,4 +1,4 @@
-import type { MediaItem } from '../types/media';
+import type { Episode, MediaItem } from '../types/media';
 
 const PROXY = (import.meta.env.VITE_TMDB_PROXY_URL ?? '').replace(/\/$/, '');
 /** TMDB refuses pages beyond 500. */
@@ -43,7 +43,7 @@ function toMediaItem(r: TmdbResult): MediaItem | null {
   };
 }
 
-async function get(path: string, params: Record<string, string | number>): Promise<MediaPage> {
+async function request<T>(path: string, params: Record<string, string | number> = {}): Promise<T> {
   const url = new URL(PROXY + path);
   Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, String(v)));
 
@@ -51,11 +51,14 @@ async function get(path: string, params: Record<string, string | number>): Promi
   try {
     res = await fetch(url);
   } catch {
-    throw new Error('Could not reach the search service. Check your connection and try again.');
+    throw new Error('Could not reach the title service. Check your connection and try again.');
   }
-  if (!res.ok) throw new Error('Search is unavailable right now. Try again in a moment.');
+  if (!res.ok) throw new Error('The title service is unavailable right now. Try again in a moment.');
+  return res.json();
+}
 
-  const data: TmdbPage = await res.json();
+export async function searchMedia(query: string, page: number): Promise<MediaPage> {
+  const data = await request<TmdbPage>('/search', { query, page });
   return {
     items: data.results.map(toMediaItem).filter((m): m is MediaItem => m !== null),
     page: data.page ?? 1,
@@ -63,65 +66,43 @@ async function get(path: string, params: Record<string, string | number>): Promi
   };
 }
 
-export const searchMedia = (query: string, page: number) => get('/search', { query, page });
-
-/** Fetches JSON from the proxy for the detail endpoints below. Returns null when TMDB has no such title/season. */
-async function getJson(path: string): Promise<unknown> {
-  let res: Response;
-  try {
-    res = await fetch(PROXY + path);
-  } catch {
-    throw new Error('Could not reach the suggestions service. Check your connection and try again.');
-  }
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error('Suggestions are unavailable right now. Try again in a moment.');
-  return res.json();
+export interface ShowEpisodes {
+  episodeCounts: Record<number, number>; // season -> number of episodes, specials left out
+  lastAired: Episode | null;
 }
 
-/** True for a YYYY-MM-DD date in the future — announced but not yet released titles/episodes are not suggestions. */
-const isFutureDate = (d: unknown): boolean =>
-  typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && d > new Date().toISOString().slice(0, 10);
-
-/** The TMDB collection a movie belongs to (its `belongs_to_collection`), if any. */
-export async function fetchMovieCollectionId(movieId: number): Promise<number | null> {
-  const data = (await getJson(`/details/movie/${movieId}`)) as {
-    belongs_to_collection?: { id?: unknown } | null;
-  } | null;
-  const id = data?.belongs_to_collection?.id;
-  return typeof id === 'number' && Number.isFinite(id) ? id : null;
-}
-
-export interface TmdbCollection {
-  name: string;
-  parts: MediaItem[];
-}
-
-/** A collection's movies, in TMDB's order. */
-export async function fetchCollection(collectionId: number): Promise<TmdbCollection | null> {
-  const data = (await getJson(`/collection/${collectionId}`)) as {
-    name?: unknown;
-    parts?: TmdbResult[];
-  } | null;
-  if (!data) return null;
+export async function fetchShowEpisodes(tvId: number): Promise<ShowEpisodes> {
+  const data = await request<{
+    seasons?: { season_number: number; episode_count: number }[];
+    last_episode_to_air?: { season_number: number; episode_number: number } | null;
+  }>(`/details/tv/${tvId}`);
+  const last = data.last_episode_to_air;
   return {
-    name: typeof data.name === 'string' && data.name ? data.name : 'Collection',
-    // Collection parts are movies by definition, even where TMDB omits media_type.
-    // Parts with a future release date are announced, not yet watchable.
-    parts: (data.parts ?? [])
-      .filter((p) => !isFutureDate(p.release_date))
-      .map((p) => toMediaItem({ ...p, media_type: 'movie' }))
-      .filter((m): m is MediaItem => m !== null && m.mediaType === 'movie'),
+    episodeCounts: Object.fromEntries(
+      (data.seasons ?? [])
+        .filter((s) => s.season_number >= 1 && s.episode_count > 0)
+        .map((s) => [s.season_number, s.episode_count]),
+    ),
+    lastAired: last ? { season: last.season_number, episode: last.episode_number } : null,
   };
 }
 
-/** Episode numbers of one TV season that have aired, ascending. Empty when the season does not exist. */
-export async function fetchSeasonEpisodes(tvId: number, season: number): Promise<number[]> {
-  const data = (await getJson(`/season/${tvId}/${season}`)) as {
-    episodes?: { episode_number?: unknown; air_date?: unknown }[];
-  } | null;
-  const numbers = (data?.episodes ?? [])
-    .filter((e) => !isFutureDate(e.air_date))
-    .map((e) => e.episode_number)
-    .filter((n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 1);
-  return [...new Set(numbers)].sort((a, b) => a - b);
+/** The TMDB collection a movie belongs to, if any. */
+export async function fetchCollectionId(movieId: number): Promise<number | null> {
+  const data = await request<{ belongs_to_collection?: { id: number } | null }>(`/details/movie/${movieId}`);
+  return data.belongs_to_collection?.id ?? null;
+}
+
+/** A collection's released movies, oldest first. */
+export async function fetchCollection(id: number): Promise<{ name: string; movies: MediaItem[] }> {
+  const data = await request<{ name: string; parts?: TmdbResult[] }>(`/collection/${id}`);
+  const today = new Date().toISOString().slice(0, 10);
+  return {
+    name: data.name,
+    movies: (data.parts ?? [])
+      .filter((p) => p.release_date && p.release_date <= today) // announced movies can't be watched yet
+      .sort((a, b) => a.release_date!.localeCompare(b.release_date!))
+      .map((p) => toMediaItem({ ...p, media_type: 'movie' }))
+      .filter((m): m is MediaItem => m !== null),
+  };
 }

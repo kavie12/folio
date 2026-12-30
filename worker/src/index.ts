@@ -1,8 +1,7 @@
 /**
  * Folio TMDB proxy.
- * Holds the TMDB read-access token server-side, exposes only the endpoints
- * the app needs (search, movie/TV details, collections, TV seasons),
- * validates input, and caches upstream responses.
+ * Holds the TMDB read-access token server-side, exposes only the endpoints the app
+ * needs (search, details, collection), validates input, and caches upstream responses.
  */
 export interface Env {
   TMDB_TOKEN: string; // TMDB "API Read Access Token" (v4 bearer)
@@ -10,7 +9,7 @@ export interface Env {
 }
 
 const TMDB = 'https://api.themoviedb.org/3';
-const CACHE_TTL = { search: 300, details: 86_400, season: 3_600 };
+const CACHE_TTL = { search: 300, details: 86_400 };
 
 const json = (body: unknown, status: number, headers: HeadersInit = {}) =>
   new Response(JSON.stringify(body), {
@@ -86,13 +85,9 @@ export default {
         const [, , type, id] = url.pathname.split('/');
         upstream = await fromTmdb(env, ctx, `/${type}/${id}`, { language: 'en-US' }, CACHE_TTL.details);
       } else if (/^\/collection\/\d{1,9}$/.test(url.pathname)) {
-        // /collection/10 -> TMDB /collection/10 (name and its parts, i.e. its movies)
-        const id = url.pathname.split('/')[2];
+        // /collection/2344 -> TMDB /collection/2344 (the movies in it)
+        const [, , id] = url.pathname.split('/');
         upstream = await fromTmdb(env, ctx, `/collection/${id}`, { language: 'en-US' }, CACHE_TTL.details);
-      } else if (/^\/season\/\d{1,9}\/\d{1,3}$/.test(url.pathname)) {
-        // /season/1622/2 -> TMDB /tv/1622/season/2 (its episodes)
-        const [, , tvId, season] = url.pathname.split('/');
-        upstream = await fromTmdb(env, ctx, `/tv/${tvId}/season/${season}`, { language: 'en-US' }, CACHE_TTL.season);
       } else {
         return json({ error: 'Not found' }, 404, cors);
       }

@@ -9,13 +9,7 @@ import { SegmentedControl } from '../components/SegmentedControl';
 import { EmptyState, ErrorState, GridSkeleton } from '../components/States';
 import { useDebounced } from '../hooks/useDebounced';
 import { useHistoryPage } from '../hooks/useHistory';
-import type { HistoryFilter } from '../types/media';
-
-const FILTERS: { id: HistoryFilter; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'movie', label: 'Movies' },
-  { id: 'tv', label: 'TV shows' },
-];
+import { MEDIA_FILTERS, type HistoryFilter } from '../types/media';
 
 export function HistoryPage() {
   const [filter, setFilter] = useState<HistoryFilter>('all');
@@ -50,7 +44,7 @@ export function HistoryPage() {
             </p>
           )}
         </div>
-        <SegmentedControl label="Filter history" options={FILTERS} value={filter} onChange={changeFilter} />
+        <SegmentedControl label="Filter history" options={MEDIA_FILTERS} value={filter} onChange={changeFilter} />
       </div>
 
       <div className="mt-6 max-w-xl">

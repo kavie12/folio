@@ -1,6 +1,13 @@
 export type MediaType = 'movie' | 'tv';
 export type HistoryFilter = 'all' | MediaType;
 
+/** Options for the type filter, the same on every list. */
+export const MEDIA_FILTERS: { id: HistoryFilter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'movie', label: 'Movies' },
+  { id: 'tv', label: 'TV shows' },
+];
+
 export interface MediaItem {
   id: number; // TMDB id
   mediaType: MediaType;
@@ -20,28 +27,20 @@ export interface WatchEntry extends MediaItem {
   progress: TvProgress | null; // TV shows only
 }
 
-/** The next episode of a TV show, or a movie to resume, with the link to open it. */
-export interface ContinueEntry extends MediaItem {
-  season: number | null; // TV only
-  episode: number | null; // TV only
-  url: string;
-  updatedAt: string; // ISO timestamp
-}
-
-/** The next episode of a tracked show that is not already in Continue. */
-export interface TvSuggestion extends MediaItem {
-  mediaType: 'tv';
+/** One episode of a TV show. */
+export interface Episode {
   season: number;
   episode: number;
 }
 
-/** A movie from the TMDB collection of a tracked (watched) movie. */
-export interface MovieSuggestion extends MediaItem {
-  mediaType: 'movie';
-  collectionName: string;
-}
+/** The next episode to watch for a show, or a movie that was started, with the link to open it. */
+export type ContinueEntry = MediaItem & {
+  url: string;
+  updatedAt: string; // ISO timestamp
+} & (({ mediaType: 'tv' } & Episode) | { mediaType: 'movie' });
 
-export type Suggestion = TvSuggestion | MovieSuggestion;
+/** Something to watch next, worked out from the history: a show's next episode, or a movie from a collection. */
+export type Suggestion = MediaItem & (({ mediaType: 'tv' } & Episode) | { mediaType: 'movie'; collection: string });
 
 /** A title saved to watch later. */
 export interface WatchlistEntry extends MediaItem {
