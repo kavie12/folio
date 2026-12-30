@@ -5,14 +5,40 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # Dummy values: the build only inlines them, nothing is contacted.
+      VITE_SUPABASE_URL: https://example.supabase.co
+      VITE_SUPABASE_ANON_KEY: ci
+      VITE_TMDB_PROXY_URL: https://proxy.example.workers.dev
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm run build # type-checks, then builds
+      - run: npm run check # types, lint, tests
+      - run: npm run build
+      # Both deployments, without publishing: the web app (as Cloudflare runs it) and the Worker.
+      - run: npx wrangler deploy --dry-run
+      - run: npm run deploy -w worker -- --dry-run
+
+  database:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: supabase/setup-cli@v3
+        with:
+          version: ^3
+      - run: supabase db start # a fresh database with every migration applied
+      - run: supabase test db

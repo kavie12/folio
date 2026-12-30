@@ -1,22 +1,29 @@
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { fetchAllHistory } from '../api/history';
 import { fetchSuggestions } from '../api/suggestions';
 import { useAuth } from '../context/AuthContext';
-import { mediaKey, type ContinueEntry } from '../types/media';
+import { mediaKey } from '../types/media';
+import { useContinue } from './useContinue';
 
-/**
- * Derived suggestions for the Continue page (see api/suggestions).
- * Recomputed when the history or the Continue list changes: the Continue
- * signature is part of the key, and history changes invalidate the query.
- */
-export function useSuggestions(continueEntries: ContinueEntry[], enabled: boolean) {
+/** What to watch next, without the shows and movies that are already in Continue. */
+export function useSuggestions() {
   const { user } = useAuth();
-  const continueSignature = continueEntries.map((e) => `${mediaKey(e)}:${e.season ?? ''}x${e.episode ?? ''}`).join(',');
-
-  return useQuery({
-    queryKey: ['suggestions', user?.id, continueSignature],
-    queryFn: async () => fetchSuggestions(await fetchAllHistory(), continueEntries),
-    enabled: enabled && !!user,
-    staleTime: 5 * 60_000,
+  const inContinue = useContinue();
+  const suggestions = useQuery({
+    queryKey: ['suggestions', user?.id],
+    queryFn: fetchSuggestions,
+    enabled: !!user,
   });
+
+  const data = useMemo(() => {
+    if (!suggestions.data || !inContinue.data) return undefined;
+    const keys = new Set(inContinue.data.map(mediaKey));
+    return suggestions.data.filter((s) => !keys.has(mediaKey(s)));
+  }, [suggestions.data, inContinue.data]);
+
+  return {
+    data,
+    error: data ? null : (suggestions.error ?? inContinue.error),
+    refetch: () => Promise.all([suggestions.refetch(), inContinue.refetch()]),
+  };
 }

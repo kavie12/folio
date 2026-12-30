@@ -9,7 +9,8 @@ A minimal, distraction-free log of the movies and TV shows you have watched.
 - History with type filter, title search, pagination and removal with confirmation
 - Track the latest watched season and episode of TV shows
 - **Watchlist**: save movies and shows for later with the bookmark on a search result. Marking a title as watched takes it off the list.
-- **Continue**: the next episode of each show you follow, and movies you have started, with a link to it (filled in by the Folio Tracker browser extension). Below it, a collapsible **Suggestions** section shows the next episode of tracked shows that are not in Continue yet, and unwatched movies from the TMDB collections of movies you have watched
+- **Continue**: the next episode of each show you follow and the movies you have started, with a link to each (filled in by the Folio Tracker browser extension)
+- **Suggestions**: a collapsible section at the bottom of Continue with the next episode of tracked shows and the unwatched movies from the collections of movies you have watched
 - CSV export of your full history
 - Dark (default) and light themes
 
@@ -30,28 +31,27 @@ folio/
 │  ├─ components/   Reusable UI
 │  ├─ context/      Auth state
 │  ├─ hooks/        Data and UI hooks
-│  ├─ lib/          Supabase client, CSV
+│  ├─ lib/          Supabase client, CSV, small helpers
 │  ├─ pages/        Route screens
 │  └─ types/
-├─ worker/          Cloudflare Worker (TMDB proxy)
-├─ supabase/        schema.sql and migrations/
-├─ docs/            Deployment and Git workflow guides
-└─ .github/         CI and Worker deploy workflows
+├─ worker/          Cloudflare Worker (TMDB proxy), an npm workspace
+├─ supabase/        migrations/, database tests and CLI config
+├─ test/            Unit tests
+└─ .github/         CI and deploy workflows
 ```
 
 ## Getting started
 
-**Requirements:** Node 20+, and free accounts on [Supabase](https://supabase.com), [TMDB](https://www.themoviedb.org) and [Cloudflare](https://cloudflare.com).
+**Requirements:** Node 24 (`.nvmrc`), and free accounts on [Supabase](https://supabase.com), [TMDB](https://www.themoviedb.org) and [Cloudflare](https://cloudflare.com).
 
 1. **Install**
    ```bash
-   npm install
-   cd worker && npm install && cd ..
+   npm install                     # also installs the Worker's dependencies
    ```
-2. **Supabase.** Create a project and run `supabase/schema.sql` in the SQL editor. (Upgrading an existing project? Run `supabase/migrations/*.sql` in order instead.) Under *Authentication > URL Configuration*, set the Site URL to `http://localhost:5173` and add `http://localhost:5173/reset-password` to Redirect URLs. For quicker local testing, you can turn off *Confirm email* under Auth > Providers > Email.
+2. **Supabase.** Create a project and apply the migrations: `npx supabase@3 db push --remote="<connection string>"` (see [Database changes](#database-changes)). Under *Authentication > URL Configuration*, set the Site URL to `http://localhost:5173` and add `http://localhost:5173/reset-password` to Redirect URLs. For quicker local testing, you can turn off *Confirm email* under Auth > Providers > Email.
 3. **TMDB proxy.** Copy your TMDB *API Read Access Token* into `worker/.dev.vars` (see `worker/.dev.vars.example`), then start the Worker:
    ```bash
-   cd worker && npm run dev        # http://localhost:8787
+   npm run dev:worker              # http://localhost:8787
    ```
 4. **Frontend.** In a second terminal:
    ```bash
@@ -67,7 +67,7 @@ folio/
 | `VITE_SUPABASE_ANON_KEY` | `.env` | Supabase anon (public) key |
 | `VITE_TMDB_PROXY_URL` | `.env` | Worker URL, e.g. `http://localhost:8787` |
 | `TMDB_TOKEN` | Worker secret / `worker/.dev.vars` | TMDB API Read Access Token |
-| `ALLOWED_ORIGIN` | `worker/wrangler.toml` | Comma-separated origins allowed to call the Worker |
+| `ALLOWED_ORIGIN` | `worker/wrangler.jsonc` | Comma-separated origins allowed to call the Worker (local dev servers always are) |
 
 Never commit `.env` or `.dev.vars`; both are git-ignored.
 
@@ -76,23 +76,44 @@ Never commit `.env` or `.dev.vars`; both are git-ignored.
 | Command | Does |
 | --- | --- |
 | `npm run dev` | Start the dev server |
+| `npm run dev:worker` | Run the Worker locally |
+| `npm run check` | Type-check, lint and run the unit tests |
 | `npm run build` | Type-check and build to `dist/` |
 | `npm run preview` | Serve the production build locally |
-| `cd worker && npm run dev` | Run the Worker locally |
-| `cd worker && npm run deploy` | Deploy the Worker |
+| `npm run deploy -w worker` | Deploy the Worker by hand |
 
-## Deployment and workflow
+## Database changes
 
-- [Deployment guide](docs/deployment.md): Cloudflare Worker, Supabase and Cloudflare Pages
-- [Git workflow](docs/git-workflow.md): branches, commits, pull requests and releases
+`supabase/migrations/` is the only definition of the database. Migrations run automatically when they reach `main`, in order, and each one once. Never change the schema in the dashboard, and never edit a migration that is already on `main`.
+
+```bash
+npx supabase@3 migration new add_something   # creates supabase/migrations/<time>_add_something.sql
+npx supabase@3 db start                      # local database with every migration applied (needs Docker)
+npx supabase@3 test db                       # runs supabase/tests/
+```
+
+The web app, the Worker and the installed extension do not update at the same moment as the database. Add first and remove later: a migration must keep the versions already in use working.
+
+## Deployment
+
+Everything deploys when `main` changes. Work on `dev` and open a pull request; CI checks the code, the build and the migrations.
+
+| Part | Deployed by | Needs |
+| --- | --- | --- |
+| Database | GitHub Actions, `deploy.yml` | Repository secret `SUPABASE_DB_URL` |
+| Worker | GitHub Actions, `deploy.yml` | Repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` |
+| Web app | Cloudflare Workers Builds, configured by `wrangler.jsonc` | The `VITE_*` variables as build variables in Cloudflare |
+
+- **`SUPABASE_DB_URL`** is the *Session pooler* connection string from **Connect** in the Supabase dashboard, with the database password in it (percent-encoded if it has special characters). The direct connection does not work from GitHub, which has no IPv6.
+- **`TMDB_TOKEN`** is stored in Cloudflare once: `cd worker && npx wrangler secret put TMDB_TOKEN`.
+- **Wrangler** is pinned by `package-lock.json`. Without that, Cloudflare downloads the newest version on every build, and one that needs a newer Node breaks the deployment.
 
 ## Notes
 
-- **Watchlist** is stored in `watchlist` (one row per saved title). A trigger takes a title off it when it is marked as watched, from the web app or the extension. The bookmark appears on search results that are not watched yet.
-- **Navigation**: links in the header on tablets and desktops, and a tab bar at the bottom of the screen on phones.
 - **Watchlist** is stored in `watchlist` (one row per saved title). The bookmark on a search result adds or removes it; marking a title as watched, from either app, takes it off the list through a database trigger.
 - **Navigation**: header links on tablets and desktops, and a tab bar at the bottom of the screen on phones.
-- **Continue** is stored in `continue_watching` (one row per title: for TV shows the next season/episode, plus the page URL and a `manual` flag; for movies neither season nor episode). The Folio Tracker extension writes it, including the next episode after you finish one; the web app lists it and lets you remove entries. Automatic TV entries are only allowed for shows tracked in History (a season recorded), and the database refuses anything else; entries the user adds by hand (`manual`) and movie entries are exempt. Triggers drop a TV entry once your progress reaches it or finishes its season, drop a movie entry when the movie is marked as watched, and drop automatic ones when you clear the progress or remove the title from History. **Suggestions** are derived, never stored: the next episode after your recorded progress for tracked shows missing from Continue (via TMDB season details), and the other parts of the TMDB collections (`belongs_to_collection`) of your watched movies that you have not seen yet (via TMDB collection details).
+- **Continue** is stored in `continue_watching` (one row per title: its type, the season and episode for a show, the page URL and a `manual` flag). The Folio Tracker extension writes it, including the next episode after you finish one and movies once more than 20% has played; the web app lists it and lets you remove entries. Automatic entries are only allowed for shows tracked in History (a season recorded) and movies that are not in it yet, and the database refuses anything else; entries the user adds by hand (`manual`) are exempt. Triggers drop an entry once your progress reaches it or finishes its season, or once the movie is watched, and drop automatic ones when you clear the progress or remove the show from History.
+- **Suggestions** are worked out in the browser when the section is opened, and never stored. Shows need a recorded season; episodes and movies that are not released yet, and titles already in Continue, are left out. The Worker looks up shows, movies and collections 20 at a time (`/batch`), and the answers are cached for a day.
 - **Season progress**: a progress with a season and no episode means that season is finished (the extension stores a season's last episode that way). Leaving the episode empty in the progress dialog therefore marks the whole season as watched for Continue.
 - **Anime** has no separate category. It appears under Movies or TV shows by TMDB type.
 - **TV progress** is stored as `last_season` (required) and `last_episode` (optional) on each TV entry. Set it from the ⋮ menu on a History card; it appears as a short label such as `S3E3` on the poster.

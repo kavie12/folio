@@ -1,79 +1,93 @@
 import { useState } from 'react';
 import { useSuggestions } from '../hooks/useSuggestions';
-import type { ContinueEntry, Suggestion } from '../types/media';
+import { MEDIA_FILTERS, mediaKey, type HistoryFilter } from '../types/media';
 import { GRID_CLASS } from './grid';
 import { ChevronDownIcon } from './icons';
-import { ErrorState, GridSkeleton } from './States';
+import { SegmentedControl } from './SegmentedControl';
+import { EmptyState, ErrorState, GridSkeleton } from './States';
 import { SuggestionCard } from './SuggestionCard';
 
-function SuggestionGroup({ title, items, offset = 0 }: { title: string; items: Suggestion[]; offset?: number }) {
-  if (items.length === 0) return null;
+const STEP = 20;
+
+function SuggestionList() {
+  const { data, error, refetch } = useSuggestions();
+  const [filter, setFilter] = useState<HistoryFilter>('all');
+  const [visible, setVisible] = useState(STEP);
+
+  if (error) return <ErrorState message={error.message} onRetry={refetch} />;
+  if (!data) return <GridSkeleton count={5} />;
+  if (data.length === 0) {
+    return (
+      <EmptyState title="Nothing to suggest yet">
+        Set your progress on a show, or watch a movie that belongs to a collection, and what comes next appears here.
+      </EmptyState>
+    );
+  }
+
+  const items = data.filter((s) => filter === 'all' || s.mediaType === filter);
+  const changeFilter = (next: HistoryFilter) => {
+    setFilter(next);
+    setVisible(STEP);
+  };
+
   return (
-    <div>
-      <h3 className="font-display text-lg font-semibold tracking-tight">{title}</h3>
-      <ul className={`${GRID_CLASS} mt-4`}>
-        {items.map((suggestion, i) => (
-          <SuggestionCard key={`${suggestion.mediaType}:${suggestion.id}`} suggestion={suggestion} index={offset + i} />
-        ))}
-      </ul>
-    </div>
+    <>
+      <div className="mb-6">
+        <SegmentedControl label="Filter suggestions" options={MEDIA_FILTERS} value={filter} onChange={changeFilter} />
+      </div>
+      {items.length === 0 ? (
+        <EmptyState title="Nothing here yet">
+          {filter === 'movie'
+            ? 'Watch a movie that belongs to a collection, and the rest of it appears here.'
+            : 'Set your progress on a show, and its next episode appears here.'}
+        </EmptyState>
+      ) : (
+        <ul className={GRID_CLASS}>
+          {items.slice(0, visible).map((suggestion, i) => (
+            <SuggestionCard key={mediaKey(suggestion)} suggestion={suggestion} index={i % STEP} />
+          ))}
+        </ul>
+      )}
+      {items.length > visible && (
+        <div className="mt-10 text-center">
+          <button
+            type="button"
+            onClick={() => setVisible((v) => v + STEP)}
+            className="rounded-md border border-line px-4 py-2 text-sm font-medium text-mute hover:bg-mist hover:text-ink"
+          >
+            Show more
+          </button>
+        </div>
+      )}
+    </>
   );
 }
 
-/**
- * Collapsible Suggestions section below Continue: next episodes of tracked shows
- * that are not in Continue yet, and movies from the collections of tracked movies.
- * Suggestions are only looked up when the section is opened.
- */
-export function SuggestionsSection({ continueEntries }: { continueEntries: ContinueEntry[] }) {
-  const [open, setOpen] = useState(true);
-  const { data, isPending, isError, error, refetch } = useSuggestions(continueEntries, open);
-  const total = (data?.tv.length ?? 0) + (data?.movies.length ?? 0);
+/** Collapsible list of what to watch next. Nothing is looked up until it is opened. */
+export function SuggestionsSection() {
+  const [open, setOpen] = useState(false);
 
   return (
-    <section className="mt-14" aria-labelledby="suggestions-heading">
-      <div className="border-t border-line pt-6">
-        <h2 id="suggestions-heading" className="font-display text-2xl font-bold tracking-tight">
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-controls="suggestions-panel"
-            onClick={() => setOpen((v) => !v)}
-            className="flex w-full items-center justify-between gap-4 text-left"
-          >
-            <span>Suggestions</span>
-            <span className="flex items-center gap-2 text-mute">
-              {open && data && total > 0 && (
-                <span className="text-sm font-normal">{total} {total === 1 ? 'title' : 'titles'}</span>
-              )}
-              <ChevronDownIcon className={`transition-transform duration-300 ${open ? 'rotate-180' : ''}`} />
-            </span>
-          </button>
-        </h2>
-        <p className="mt-1 max-w-xl text-sm text-mute">
-          Next episodes from shows you track, and movies from the collections of films you’ve watched.
-        </p>
-      </div>
+    <section className="mt-14 border-t border-line pt-4">
+      <h2>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls="suggestions"
+          onClick={() => setOpen((o) => !o)}
+          className="flex w-full items-center justify-between gap-4 rounded-md py-2 text-left"
+        >
+          <span>
+            <span className="block font-display text-lg font-semibold">Suggestions</span>
+            <span className="block text-sm text-mute">Next episodes of your shows, and more from the collections of movies you’ve watched.</span>
+          </span>
+          <ChevronDownIcon className={`shrink-0 text-mute transition-transform duration-300 ${open ? 'rotate-180' : ''}`} />
+        </button>
+      </h2>
 
-      {open && (
-        <div id="suggestions-panel" className="mt-8">
-          {isPending ? (
-            <GridSkeleton count={5} />
-          ) : isError ? (
-            <ErrorState message={error.message} onRetry={() => refetch()} />
-          ) : total === 0 ? (
-            <p className="max-w-xl animate-fade-up text-sm text-mute">
-              Nothing to suggest yet. Track a show’s progress in History, or watch a movie that belongs to a
-              collection, and the next episode or the rest of that collection shows up here.
-            </p>
-          ) : (
-            <div className="animate-fade-up space-y-10">
-              <SuggestionGroup title="Next episodes" items={data.tv} />
-              <SuggestionGroup title="More from your collections" items={data.movies} offset={data.tv.length} />
-            </div>
-          )}
-        </div>
-      )}
+      <div id="suggestions" hidden={!open} className="mt-6">
+        {open && <SuggestionList />}
+      </div>
     </section>
   );
 }

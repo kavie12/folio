@@ -1,0 +1,11 @@
+{
+  // The web app: static files from the Vite build, deployed by Cloudflare Workers Builds. The TMDB proxy is in worker/.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "folio",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application" // React Router handles the paths
+  },
+  "previews": {} // required for the preview builds of other branches, even when empty
+}

@@ -1,0 +1,49 @@
+name: Deploy
+
+# Applies new database migrations and deploys the TMDB proxy when they change on main.
+# The web app is deployed by Cloudflare Workers Builds (see wrangler.jsonc). Setup: README, "Deployment".
+on:
+  push:
+    branches: [main]
+    paths: ['supabase/**', 'worker/**', 'package-lock.json', '.github/workflows/deploy.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy # one at a time, never cancelled halfway
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      SUPABASE_YES: 'true'
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that the secret is set
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::error::Add the SUPABASE_DB_URL repository secret (README, Deployment), then re-run this job."
+            exit 1
+          fi
+      - uses: supabase/setup-cli@v3
+        with:
+          version: ^3
+      - run: supabase db push --remote="$SUPABASE_DB_URL"
+
+  worker:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # The TMDB_TOKEN secret lives in Cloudflare (set once with `wrangler secret put`), not here.
+      - run: npm run deploy -w worker

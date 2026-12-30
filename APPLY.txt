@@ -1,4 +1,0 @@
-Run supabase/migrations/007_continue_movies.sql once in the Supabase SQL editor.
-It lets Continue hold movies as well as the next episode of a show, so it is safe to run.
-Also redeploy the TMDB proxy worker (worker/) — the Suggestions section needs its new collection and season endpoints.
-Then copy the files over your repo. No files to delete.

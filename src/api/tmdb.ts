@@ -1,4 +1,4 @@
-import type { MediaItem } from '../types/media';
+import type { Episode, MediaItem } from '../types/media';
 
 const PROXY = (import.meta.env.VITE_TMDB_PROXY_URL ?? '').replace(/\/$/, '');
 /** TMDB refuses pages beyond 500. */
@@ -43,7 +43,7 @@ function toMediaItem(r: TmdbResult): MediaItem | null {
   };
 }
 
-async function get(path: string, params: Record<string, string | number>): Promise<MediaPage> {
+async function request<T>(path: string, params: Record<string, string | number> = {}): Promise<T> {
   const url = new URL(PROXY + path);
   Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, String(v)));
 
@@ -51,11 +51,14 @@ async function get(path: string, params: Record<string, string | number>): Promi
   try {
     res = await fetch(url);
   } catch {
-    throw new Error('Could not reach the search service. Check your connection and try again.');
+    throw new Error('Could not reach the title service. Check your connection and try again.');
   }
-  if (!res.ok) throw new Error('Search is unavailable right now. Try again in a moment.');
+  if (!res.ok) throw new Error('The title service is unavailable right now. Try again in a moment.');
+  return res.json();
+}
 
-  const data: TmdbPage = await res.json();
+export async function searchMedia(query: string, page: number): Promise<MediaPage> {
+  const data = await request<TmdbPage>('/search', { query, page });
   return {
     items: data.results.map(toMediaItem).filter((m): m is MediaItem => m !== null),
     page: data.page ?? 1,
@@ -63,65 +66,86 @@ async function get(path: string, params: Record<string, string | number>): Promi
   };
 }
 
-export const searchMedia = (query: string, page: number) => get('/search', { query, page });
+/** The Worker looks up this many ids per request. */
+const BATCH_SIZE = 20;
+/** Batches running at once: enough to be quick, without tripping TMDB's rate limit. */
+const BATCH_CONCURRENCY = 3;
 
-/** Fetches JSON from the proxy for the detail endpoints below. Returns null when TMDB has no such title/season. */
-async function getJson(path: string): Promise<unknown> {
-  let res: Response;
-  try {
-    res = await fetch(PROXY + path);
-  } catch {
-    throw new Error('Could not reach the suggestions service. Check your connection and try again.');
-  }
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error('Suggestions are unavailable right now. Try again in a moment.');
-  return res.json();
-}
+/**
+ * Looks up many titles through the Worker, by id. Ids that can't be looked up are missing from the result;
+ * it only fails when no batch arrives at all.
+ */
+async function batch<T>(kind: 'movie' | 'tv' | 'collection', ids: number[]): Promise<Map<number, T>> {
+  const sorted = [...new Set(ids)].sort((a, b) => a - b); // a stable order, so repeat visits hit the cache
+  const chunks: number[][] = [];
+  for (let i = 0; i < sorted.length; i += BATCH_SIZE) chunks.push(sorted.slice(i, i + BATCH_SIZE));
 
-/** True for a YYYY-MM-DD date in the future — announced but not yet released titles/episodes are not suggestions. */
-const isFutureDate = (d: unknown): boolean =>
-  typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && d > new Date().toISOString().slice(0, 10);
-
-/** The TMDB collection a movie belongs to (its `belongs_to_collection`), if any. */
-export async function fetchMovieCollectionId(movieId: number): Promise<number | null> {
-  const data = (await getJson(`/details/movie/${movieId}`)) as {
-    belongs_to_collection?: { id?: unknown } | null;
-  } | null;
-  const id = data?.belongs_to_collection?.id;
-  return typeof id === 'number' && Number.isFinite(id) ? id : null;
-}
-
-export interface TmdbCollection {
-  name: string;
-  parts: MediaItem[];
-}
-
-/** A collection's movies, in TMDB's order. */
-export async function fetchCollection(collectionId: number): Promise<TmdbCollection | null> {
-  const data = (await getJson(`/collection/${collectionId}`)) as {
-    name?: unknown;
-    parts?: TmdbResult[];
-  } | null;
-  if (!data) return null;
-  return {
-    name: typeof data.name === 'string' && data.name ? data.name : 'Collection',
-    // Collection parts are movies by definition, even where TMDB omits media_type.
-    // Parts with a future release date are announced, not yet watchable.
-    parts: (data.parts ?? [])
-      .filter((p) => !isFutureDate(p.release_date))
-      .map((p) => toMediaItem({ ...p, media_type: 'movie' }))
-      .filter((m): m is MediaItem => m !== null && m.mediaType === 'movie'),
+  const found = new Map<number, T>();
+  let failures = 0;
+  let firstError: unknown;
+  let next = 0;
+  const run = async () => {
+    while (next < chunks.length) {
+      const chunk = chunks[next++];
+      try {
+        const data = await request<Record<string, T | null>>(`/batch/${kind}`, { ids: chunk.join(',') });
+        for (const [id, value] of Object.entries(data)) if (value) found.set(Number(id), value);
+      } catch (err) {
+        failures++;
+        firstError ??= err;
+      }
+    }
   };
+  await Promise.all(Array.from({ length: BATCH_CONCURRENCY }, run));
+  if (failures > 0 && failures === chunks.length) throw firstError;
+  return found;
 }
 
-/** Episode numbers of one TV season that have aired, ascending. Empty when the season does not exist. */
-export async function fetchSeasonEpisodes(tvId: number, season: number): Promise<number[]> {
-  const data = (await getJson(`/season/${tvId}/${season}`)) as {
-    episodes?: { episode_number?: unknown; air_date?: unknown }[];
-  } | null;
-  const numbers = (data?.episodes ?? [])
-    .filter((e) => !isFutureDate(e.air_date))
-    .map((e) => e.episode_number)
-    .filter((n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 1);
-  return [...new Set(numbers)].sort((a, b) => a - b);
+export interface ShowEpisodes {
+  episodeCounts: Record<number, number>; // season -> number of episodes, specials left out
+  lastAired: Episode | null;
+}
+
+export async function fetchShowEpisodes(tvIds: number[]): Promise<Map<number, ShowEpisodes>> {
+  const shows = await batch<{ seasons: { season: number; episodes: number }[]; lastAired: Episode | null }>('tv', tvIds);
+  return new Map(
+    [...shows].map(([id, { seasons, lastAired }]) => [
+      id,
+      {
+        episodeCounts: Object.fromEntries(
+          seasons.filter((s) => s.season >= 1 && s.episodes > 0).map((s) => [s.season, s.episodes]),
+        ),
+        lastAired,
+      },
+    ]),
+  );
+}
+
+/** The TMDB collection each movie belongs to. Movies without one are left out. */
+export async function fetchCollectionIds(movieIds: number[]): Promise<Map<number, number>> {
+  const movies = await batch<{ collectionId: number | null }>('movie', movieIds);
+  return new Map([...movies].flatMap(([id, { collectionId }]) => (collectionId === null ? [] : [[id, collectionId]])));
+}
+
+export interface Collection {
+  name: string;
+  movies: MediaItem[]; // released ones, oldest first
+}
+
+export async function fetchCollections(ids: number[]): Promise<Map<number, Collection>> {
+  const collections = await batch<{ name: string; parts: TmdbResult[] }>('collection', ids);
+  const today = new Date().toISOString().slice(0, 10);
+  return new Map(
+    [...collections].map(([id, { name, parts }]) => [
+      id,
+      {
+        name,
+        movies: parts
+          .filter((p) => p.release_date && p.release_date <= today) // announced movies can't be watched yet
+          .sort((a, b) => a.release_date!.localeCompare(b.release_date!))
+          .map((p) => toMediaItem({ ...p, media_type: 'movie' }))
+          .filter((m): m is MediaItem => m !== null),
+      },
+    ]),
+  );
 }

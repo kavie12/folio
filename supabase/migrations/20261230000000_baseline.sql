@@ -1,5 +1,6 @@
--- Folio: run in Supabase Dashboard > SQL Editor (safe to re-run).
--- Upgrading an existing project? Apply supabase/migrations/*.sql in order instead.
+-- Folio's whole schema at the point migrations became automatic. It replaces the numbered files that were run by
+-- hand, and every statement is safe to re-run, so it applies to a new database and to an existing one alike.
+-- Do not edit it: changes go in a new file (npx supabase migration new <name>).
 
 -- ───────── Watch history ─────────
 create table if not exists public.watch_history (
@@ -52,7 +53,7 @@ end; $$;
 revoke all on function public.delete_account() from public;
 grant execute on function public.delete_account() to authenticated;
 
--- ───────── Continue (next episode to watch) ─────────
+-- ───────── Continue (next episode to watch, or a movie that was started) ─────────
 create table if not exists public.continue_watching (
   id            uuid primary key default gen_random_uuid(),
   user_id       uuid not null default auth.uid() references auth.users(id) on delete cascade,
@@ -62,29 +63,31 @@ create table if not exists public.continue_watching (
   poster_path   text,
   release_year  integer,
   season        integer check (season  >= 1),             -- TV only: the episode to watch next
-  episode       integer check (episode >= 1),             -- TV only (movies have neither)
+  episode       integer check (episode >= 1),
   url           text not null check (url ~* '^https?://' and char_length(url) <= 2048),
   updated_at    timestamptz not null default now(),
   manual        boolean not null default false,           -- added by the user, not by the automatic rule
-  constraint continue_watching_user_media_key unique (user_id, media_id, media_type), -- one entry per title
-  constraint continue_watching_progress_check check (
-    (media_type = 'tv'    and season is not null and episode is not null)
-    or (media_type = 'movie' and season is null and episode is null))
+  constraint continue_watching_user_media_key unique (user_id, media_id, media_type) -- one entry per title
 );
 
--- For databases created before manual entries and movie entries existed
+-- For databases created before manual entries existed
 alter table public.continue_watching add column if not exists manual boolean not null default false;
+
+-- For databases created before Continue held movies
 alter table public.continue_watching
   add column if not exists media_type text not null default 'tv' check (media_type in ('movie', 'tv')),
-  alter column season drop not null,
+  alter column season  drop not null,
   alter column episode drop not null;
+
+-- TMDB numbers movies and shows separately, so the same id can be one of each.
 alter table public.continue_watching drop constraint if exists continue_watching_user_id_media_id_key;
 alter table public.continue_watching drop constraint if exists continue_watching_user_media_key;
 alter table public.continue_watching add constraint continue_watching_user_media_key unique (user_id, media_id, media_type);
+
 alter table public.continue_watching drop constraint if exists continue_watching_progress_check;
-alter table public.continue_watching add constraint continue_watching_progress_check check (
-  (media_type = 'tv' and season is not null and episode is not null)
-  or (media_type = 'movie' and season is null and episode is null));
+alter table public.continue_watching add constraint continue_watching_progress_check
+  check ((media_type = 'tv' and season is not null and episode is not null)
+         or (media_type = 'movie' and season is null and episode is null));
 
 create index if not exists continue_watching_user_recent_idx
   on public.continue_watching (user_id, updated_at desc);
@@ -102,12 +105,12 @@ create policy "Delete own continue" on public.continue_watching for delete using
 
 -- Keep Continue consistent no matter which app changed the history.
 
--- Once progress reaches (or passes) the saved episode, it is no longer "next".
--- Marking a movie as watched finishes it, so its entry goes too.
+-- Once progress reaches (or passes) the saved episode, it is no longer "next". A watched movie is done.
 create or replace function public.prune_continue_after_progress()
 returns trigger language plpgsql as $$
 begin
   if new.media_type = 'movie' then
+    -- watched: there is nothing left to continue
     delete from public.continue_watching c
     where c.user_id = new.user_id and c.media_id = new.media_id and c.media_type = 'movie';
   elsif new.last_season is null then
@@ -131,13 +134,14 @@ create trigger watch_history_prune_continue
   after insert or update of last_season, last_episode on public.watch_history
   for each row execute function public.prune_continue_after_progress();
 
--- Removing a title from the history removes its automatic Continue entry (manual ones stay).
+-- Removing a show from the history removes it from Continue.
 create or replace function public.remove_continue_after_removal()
 returns trigger language plpgsql as $$
 begin
-  delete from public.continue_watching
-  where user_id = old.user_id and media_id = old.media_id
-    and media_type = old.media_type and not manual;
+  if old.media_type = 'tv' then
+    delete from public.continue_watching
+    where user_id = old.user_id and media_id = old.media_id and media_type = 'tv' and not manual;
+  end if;
   return null;
 end; $$;
 
@@ -146,13 +150,20 @@ create trigger watch_history_remove_continue
   after delete on public.watch_history
   for each row execute function public.remove_continue_after_removal();
 
--- An automatic Continue entry for a show is only allowed when the show is tracked
--- in the history (in it, with progress recorded). Movies have no progress to track,
--- and manual entries are exempt either way.
+-- Automatic entries: shows that are tracked in the history (in it, with progress recorded), and movies that are not watched yet.
 create or replace function public.require_tracked_show()
 returns trigger language plpgsql as $$
 begin
-  if new.manual or new.media_type = 'movie' then
+  if new.manual then
+    return new;
+  end if;
+  if new.media_type = 'movie' then
+    if exists (
+      select 1 from public.watch_history h
+      where h.user_id = new.user_id and h.media_id = new.media_id and h.media_type = 'movie'
+    ) then
+      raise exception 'This movie is already in the history' using errcode = 'check_violation';
+    end if;
     return new;
   end if;
   if not exists (
