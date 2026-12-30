@@ -106,7 +106,7 @@ Everything deploys when `main` changes. Work on `dev` and open a pull request; C
 
 - **`SUPABASE_DB_URL`** is the *Session pooler* connection string from **Connect** in the Supabase dashboard, with the database password in it (percent-encoded if it has special characters). The direct connection does not work from GitHub, which has no IPv6.
 - **`TMDB_TOKEN`** is stored in Cloudflare once: `cd worker && npx wrangler secret put TMDB_TOKEN`.
-- **Wrangler** is pinned by `package-lock.json`. Without that, Cloudflare downloads the newest version on every build, and one that needs a newer Node breaks the deployment.
+- **`wrangler.jsonc`** in the root must stay. Without it, Wrangler tries to set the project up itself during the deployment, and fails. `package-lock.json` pins the Wrangler version.
 
 ## Notes
 
