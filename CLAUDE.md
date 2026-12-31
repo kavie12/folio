@@ -19,7 +19,8 @@ npx supabase@3 db start && npx supabase@3 test db   # database tests, needs Dock
 
 - **The extension uses this backend directly.** It reads and writes `watch_history` and `continue_watching`, and calls the Worker's `/details`. Installed versions update later than the database, so a change must keep them working. Check `../folio-tracker/src/background/` before changing a column, trigger or route.
 - **Schema changes are new migrations** (`npx supabase@3 migration new <name>`). Never edit one that is on `main`, and never change the schema in the dashboard.
-- **The database enforces the Continue rules** with triggers and constraints, because two apps write to it. Change them there, not in the UI, and cover them in `supabase/tests/`. Every table has Row Level Security limited to its owner.
+- **The Up next page is called `continue` in the code and the database** (`continue_watching`, `useContinue`), in both apps. Only the interface text says "Up next". The Catch up page is `catchUp`.
+- **The database enforces the Up next rules** with triggers and constraints, because two apps write to it. Change them there, not in the UI, and cover them in `supabase/tests/`. Every table has Row Level Security limited to its owner.
 - **A progress with a season and no episode means that season is finished.** `nextEpisode` in `src/lib/episodes.ts` follows the same rule as `nextEpisodeAfter` in the extension's `src/shared/media.js`; change both together.
 - **A TMDB id is only unique per type.** Identify a title by id and `mediaType` (`mediaKey`), never by id alone.
 - **The TMDB token stays in the Worker.** Anything named `VITE_*` ends up in the public bundle.

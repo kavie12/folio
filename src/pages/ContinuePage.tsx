@@ -3,10 +3,10 @@ import { ContinueCard } from '../components/ContinueCard';
 import { GRID_CLASS } from '../components/grid';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { EmptyState, ErrorState, GridSkeleton } from '../components/States';
-import { SuggestionsSection } from '../components/SuggestionsSection';
 import { useContinue } from '../hooks/useContinue';
 import { MEDIA_FILTERS, mediaKey, type HistoryFilter } from '../types/media';
 
+/** Up next. The code and the database call it "continue". */
 export function ContinuePage() {
   const { data, isPending, isError, error, refetch } = useContinue();
   const [filter, setFilter] = useState<HistoryFilter>('all');
@@ -16,12 +16,12 @@ export function ContinuePage() {
     <div>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-3xl font-bold tracking-tight">Continue</h1>
+          <h1 className="font-display text-3xl font-bold tracking-tight">Up next</h1>
           <p className="mt-1 max-w-xl text-sm text-mute">
             The next episode of each show you’re following and the movies you’ve started, saved automatically by the Folio Tracker extension.
           </p>
         </div>
-        <SegmentedControl label="Filter Continue" options={MEDIA_FILTERS} value={filter} onChange={setFilter} />
+        <SegmentedControl label="Filter Up next" options={MEDIA_FILTERS} value={filter} onChange={setFilter} />
       </div>
 
       <div className="mt-8">
@@ -30,7 +30,7 @@ export function ContinuePage() {
         ) : isError ? (
           <ErrorState message={error.message} onRetry={() => refetch()} />
         ) : data.length === 0 ? (
-          <EmptyState title="Nothing to continue yet">
+          <EmptyState title="Nothing up next yet">
             Finish an episode or start a movie on a supported site. What to watch next shows up here with a link back to it.
           </EmptyState>
         ) : entries.length === 0 ? (
@@ -45,8 +45,6 @@ export function ContinuePage() {
           </ul>
         )}
       </div>
-
-      <SuggestionsSection />
     </div>
   );
 }

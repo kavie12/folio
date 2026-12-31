@@ -40,7 +40,7 @@ export type ContinueEntry = MediaItem & {
 } & (({ mediaType: 'tv' } & Episode) | { mediaType: 'movie' });
 
 /** Something to watch next, worked out from the history: a show's next episode, or a movie from a collection. */
-export type Suggestion = MediaItem & (({ mediaType: 'tv' } & Episode) | { mediaType: 'movie'; collection: string });
+export type CatchUpItem = MediaItem & (({ mediaType: 'tv' } & Episode) | { mediaType: 'movie'; collection: string });
 
 /** A title saved to watch later. */
 export interface WatchlistEntry extends MediaItem {

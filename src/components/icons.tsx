@@ -52,10 +52,10 @@ export function ClockIcon({ size = 20, className }: IconProps) {
   );
 }
 
-export function ChevronDownIcon({ size = 20, className }: IconProps) {
+export function SparkleIcon({ size = 20, className }: IconProps) {
   return (
     <svg {...svg(size, className)}>
-      <path d="M6 9l6 6 6-6" />
+      <path d="M12 3.5l2 6.5 6.5 2-6.5 2-2 6.5-2-6.5-6.5-2 6.5-2z" />
     </svg>
   );
 }
