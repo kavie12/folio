@@ -7,7 +7,7 @@ import { CardMenu } from './CardMenu';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Poster } from './Poster';
 
-/** Card on the Continue page: the next episode or a started movie, and a link straight to it. */
+/** Card on the Up next page: the next episode or a started movie, and a link straight to it. */
 export function ContinueCard({ entry, index = 0 }: { entry: ContinueEntry; index?: number }) {
   const remove = useRemoveContinue();
   const [confirming, setConfirming] = useState(false);
@@ -28,7 +28,7 @@ export function ContinueCard({ entry, index = 0 }: { entry: ContinueEntry; index
         <div className="absolute right-2 top-2">
           <CardMenu
             label={`Options for ${entry.title}`}
-            items={[{ label: 'Remove from Continue', danger: true, onSelect: () => setConfirming(true) }]}
+            items={[{ label: 'Remove from Up next', danger: true, onSelect: () => setConfirming(true) }]}
           />
         </div>
       </Poster>
@@ -60,8 +60,8 @@ export function ContinueCard({ entry, index = 0 }: { entry: ContinueEntry; index
 
       {confirming && (
         <ConfirmDialog
-          title={`Remove “${entry.title}” from Continue?`}
-          body={`It will be removed from your Continue list. It is saved again if you ${
+          title={`Remove “${entry.title}” from Up next?`}
+          body={`It will be removed from your Up next list. It is saved again if you ${
             entry.mediaType === 'tv' ? 'open its next episode' : 'watch more than 20% of it'
           } with the Folio Tracker extension.`}
           confirmLabel="Remove"

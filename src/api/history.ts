@@ -101,7 +101,7 @@ export async function removeWatched(item: MediaItem): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
-/** Every entry, newest first, fetched in chunks. Used for CSV export and suggestions. */
+/** Every entry, newest first, fetched in chunks. Used for CSV export and Catch up. */
 export async function fetchAllHistory(): Promise<WatchEntry[]> {
   const CHUNK = 1000;
   const all: WatchEntry[] = [];

@@ -1,12 +1,13 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { BookmarkIcon, ClockIcon, PlayIcon, SearchIcon } from './icons';
+import { BookmarkIcon, ClockIcon, PlayIcon, SearchIcon, SparkleIcon } from './icons';
 import { Logo } from './Logo';
 import { UserMenu } from './UserMenu';
 
 const NAV = [
   { to: '/', label: 'Search', end: true, Icon: SearchIcon },
   { to: '/watchlist', label: 'Watchlist', end: false, Icon: BookmarkIcon },
-  { to: '/continue', label: 'Continue', end: false, Icon: PlayIcon },
+  { to: '/up-next', label: 'Up next', end: false, Icon: PlayIcon },
+  { to: '/catch-up', label: 'Catch up', end: false, Icon: SparkleIcon },
   { to: '/history', label: 'History', end: false, Icon: ClockIcon },
 ] as const;
 
@@ -48,7 +49,7 @@ export function Layout() {
         aria-label="Main"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md sm:hidden"
       >
-        <div className="mx-auto grid max-w-md grid-cols-4">
+        <div className="mx-auto grid max-w-md grid-cols-5">
           {NAV.map(({ to, label, end, Icon }) => (
             <NavLink key={to} to={to} end={end} className={tab}>
               {({ isActive }) => (

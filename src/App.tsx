@@ -8,6 +8,7 @@ import { ProfilePage } from './pages/ProfilePage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { SearchPage } from './pages/SearchPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { CatchUpPage } from './pages/CatchUpPage';
 import { WatchlistPage } from './pages/WatchlistPage';
 
 export default function App() {
@@ -19,7 +20,9 @@ export default function App() {
         <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
           <Route index element={<SearchPage />} />
           <Route path="watchlist" element={<WatchlistPage />} />
-          <Route path="continue" element={<ContinuePage />} />
+          <Route path="up-next" element={<ContinuePage />} />
+          <Route path="continue" element={<Navigate to="/up-next" replace />} /> {/* its old address */}
+          <Route path="catch-up" element={<CatchUpPage />} />
           <Route path="history" element={<HistoryPage />} />
           <Route path="profile" element={<ProfilePage />} />
           <Route path="settings" element={<SettingsPage />} />

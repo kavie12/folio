@@ -9,7 +9,7 @@ export function useContinue() {
   return useQuery({ queryKey: ['continue', user?.id], queryFn: fetchContinue, enabled: !!user });
 }
 
-/** Removes a title from Continue straight away, rolling back if it fails. */
+/** Removes a title from Up next straight away, rolling back if it fails. */
 export function useRemoveContinue() {
   const { user } = useAuth();
   const qc = useQueryClient();
@@ -24,7 +24,7 @@ export function useRemoveContinue() {
       qc.setQueryData<ContinueEntry[]>(key, (old = []) => old.filter((e) => mediaKey(e) !== mediaKey(entry)));
       return { previous };
     },
-    onSuccess: () => toast.show('Removed from Continue'),
+    onSuccess: () => toast.show('Removed from Up next'),
     onError: (_err, _entry, ctx) => {
       qc.setQueryData(key, ctx?.previous);
       toast.show('Couldn’t remove that. Try again.', 'error');
